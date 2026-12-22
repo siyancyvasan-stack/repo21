@@ -84,8 +84,8 @@ fieldIntelligenceRouter.get('/', async (req, res) => {
         const placeholders = planIds.map(() => '?').join(',');
         
         const [stopsRows] = await db.query(
-            `SELECT rs.*, s.id as s_id, s.name as s_name, s.address as s_address, s.city as s_city, s.latitude as s_lat, s.longitude as s_lng, s.outstandingBalanceLkr as s_bal, s.allowedVisitRadiusMeters as s_rad, sv.id as sv_id, sv.visitedAt as sv_visitedAt, sv.departedAt as sv_departedAt, sv.durationMinutes as sv_durationMinutes, sv.notes as sv_notes, sv.followUpRequired as sv_followUpRequired, NOT sv.outsideRetailerLocation as sv_gpsVerified, sv.distanceFromShopMeters as sv_distanceFromShopMeters FROM RouteStop rs JOIN Shop s ON rs.shopId = s.id LEFT JOIN ShopVisit sv ON sv.routeStopId = rs.id AND sv.tenantId = rs.tenantId WHERE rs.routePlanId IN (${placeholders}) ORDER BY rs.sequence ASC`,
-            planIds
+            `SELECT rs.*, s.id as s_id, s.name as s_name, s.address as s_address, s.city as s_city, s.latitude as s_lat, s.longitude as s_lng, s.outstandingBalanceLkr as s_bal, s.allowedVisitRadiusMeters as s_rad, sv.id as sv_id, sv.visitedAt as sv_visitedAt, sv.departedAt as sv_departedAt, sv.durationMinutes as sv_durationMinutes, sv.notes as sv_notes, sv.followUpRequired as sv_followUpRequired, NOT sv.outsideRetailerLocation as sv_gpsVerified, sv.distanceFromShopMeters as sv_distanceFromShopMeters FROM RouteStop rs JOIN Shop s ON rs.shopId = s.id LEFT JOIN AgentRoutePlan arp ON arp.id = rs.routePlanId LEFT JOIN ShopVisit sv ON sv.routeStopId = rs.id AND sv.tenantId = rs.tenantId AND sv.agentId = arp.agentId AND sv.visitedAt >= ? AND sv.visitedAt < ? WHERE rs.routePlanId IN (${placeholders}) ORDER BY rs.sequence ASC`,
+            [range.from, range.to, ...planIds]
         );
         
         const stopsMap = new Map();
@@ -110,7 +110,7 @@ fieldIntelligenceRouter.get('/', async (req, res) => {
     const team = agents.map((agent, index) => {
         const report = reports[index];
         const plan = plans.find(row => row.agentId === agent.id);
-        const assigned = plan?.stops.length ?? 0;
+        const assigned = plan?.stops.length ?? report?.assignedShops?.length ?? 0;
         const completed = plan ? plan.stops.filter(stop => stop.completedVisit || stop.status === 'VISITED').length : report?.kpis.uniqueShops ?? 0;
         const currentVisit = report?.visits.find(visit => !visit.departureAt);
         const latest = report?.route.points.at(-1);
@@ -126,9 +126,14 @@ fieldIntelligenceRouter.get('/', async (req, res) => {
     });
 
     const selectedReport = selectedAgentId ? reports[agents.findIndex(agent => agent.id === selectedAgentId)] ?? await buildAgentActivity(selectedAgentId, req.auth, range) : null;
-    const selectedPlan = selectedAgentId ? plans.find(plan => plan.agentId === selectedAgentId) : undefined;
+    let selectedPlan = selectedAgentId ? plans.find(plan => plan.agentId === selectedAgentId) : undefined;
+    if (selectedAgentId && !selectedPlan && selectedReport?.assignedShops?.length) {
+        const visitedIds = new Set(selectedReport.visits.map(visit => visit.shopId));
+        selectedPlan = { id: `assigned-${selectedAgentId}-${range.fromKey}`, status: 'ASSIGNED', territory: undefined, startLabel: undefined, startLatitude: undefined, startLongitude: undefined, plannedDistanceKm: 0, agentId: selectedAgentId, stops: selectedReport.assignedShops.map((shop, index) => ({ id: `assigned-${shop.id}`, sequence: index + 1, status: visitedIds.has(shop.id) ? 'VISITED' : 'PENDING', shop: { ...shop, address: '', city: '', outstandingBalanceLkr: 0 } })) };
+    }
+    const shiftEnded = Boolean(selectedReport?.kpis.punchOut) || range.to.getTime() <= Date.now();
     const plannedStops = selectedPlan?.stops.map(stop => ({
-        id: stop.id, sequence: stop.sequence, status: stop.completedVisit ? 'VISITED' : stop.status,
+        id: stop.id, sequence: stop.sequence, status: stop.completedVisit ? 'VISITED' : (shiftEnded && stop.status === 'MISSED' ? 'MISSED' : 'PENDING'),
         plannedArrivalTime: stop.plannedArrivalTime ? new Date(stop.plannedArrivalTime).toISOString() : null, shop: { ...stop.shop, outstandingBalanceLkr: amount(stop.shop.outstandingBalanceLkr) },
     })) ?? [];
 

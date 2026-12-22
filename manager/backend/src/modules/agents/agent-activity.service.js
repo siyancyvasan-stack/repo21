@@ -308,7 +308,7 @@ export const buildAgentActivity = async (agentId, auth, range) => {
     let selectedPlan = undefined;
     if (range.fromKey === range.toKey && routePlans.length > 0) {
         selectedPlan = routePlans[0];
-        const [stopsRows] = await db.query('SELECT rs.*, s.id as s_id, s.name as s_name, s.address as s_address, s.city as s_city, s.phone as s_phone, s.latitude as s_latitude, s.longitude as s_longitude, s.allowedVisitRadiusMeters as s_allowedVisitRadiusMeters, s.outstandingBalanceLkr as s_outstandingBalanceLkr, cv.id as cv_id FROM RouteStop rs LEFT JOIN Shop s ON rs.shopId = s.id LEFT JOIN ShopVisit cv ON cv.routeStopId = rs.id AND cv.tenantId = rs.tenantId WHERE rs.routePlanId = ? ORDER BY rs.sequence ASC', [selectedPlan.id]);
+        const [stopsRows] = await db.query('SELECT rs.*, s.id as s_id, s.name as s_name, s.address as s_address, s.city as s_city, s.phone as s_phone, s.latitude as s_latitude, s.longitude as s_longitude, s.allowedVisitRadiusMeters as s_allowedVisitRadiusMeters, s.outstandingBalanceLkr as s_outstandingBalanceLkr, cv.id as cv_id FROM RouteStop rs LEFT JOIN Shop s ON rs.shopId = s.id LEFT JOIN ShopVisit cv ON cv.routeStopId = rs.id AND cv.tenantId = rs.tenantId AND cv.agentId = ? AND cv.visitedAt >= ? AND cv.visitedAt < ? WHERE rs.routePlanId = ? ORDER BY rs.sequence ASC', [agentId, timeFrom, timeTo, selectedPlan.id]);
         selectedPlan.stops = stopsRows.map(r => ({
             ...r,
             shop: { id: r.s_id, name: r.s_name, address: r.s_address, city: r.s_city, phone: r.s_phone, latitude: r.s_latitude, longitude: r.s_longitude, allowedVisitRadiusMeters: r.s_allowedVisitRadiusMeters, outstandingBalanceLkr: r.s_outstandingBalanceLkr },
@@ -356,6 +356,7 @@ export const buildAgentActivity = async (agentId, auth, range) => {
             end: lastPoint ? { latitude: lastPoint.latitude, longitude: lastPoint.longitude, at: pointTime(lastPoint).toISOString() } : attendances.at(-1)?.checkOutLat == null ? null : { latitude: attendances.at(-1).checkOutLat, longitude: attendances.at(-1).checkOutLng, at: new Date(attendances.at(-1).checkOutAt).toISOString() },
         },
         timeline: events, visits: visitCards, visitCandidates,
+        assignedShops: assignedShops.map(shop => ({ id: shop.id, name: shop.name, latitude: shop.latitude, longitude: shop.longitude })),
         targets: { shops: selectedPlan?.stops.length ?? 0, salesLkr: target, collectionsLkr: collectionTarget },
         progress: { shopsPercent: routeCompletionPercent, salesPercent: target ? Math.min(100, Math.round(totalSales / target * 100)) : 0, collectionsPercent: collectionTarget ? Math.min(100, Math.round(totalCollections / collectionTarget * 100)) : 0, routePercent: routeCompletionPercent },
         routePlan: selectedPlan ? { id: selectedPlan.id, date: new Date(selectedPlan.date).toISOString(), territory: selectedPlan.territory, startLabel: selectedPlan.startLabel, startLatitude: selectedPlan.startLatitude, startLongitude: selectedPlan.startLongitude, plannedDistanceKm: selectedPlan.plannedDistanceKm, status: selectedPlan.status, stops: selectedPlan.stops.map(stop => ({ ...stop, shop: { ...stop.shop, outstandingBalanceLkr: amount(stop.shop.outstandingBalanceLkr) } })) } : null,
