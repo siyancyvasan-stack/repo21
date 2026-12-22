@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, Fingerprint, Eye, EyeOff, Lock, AlertCircle } from 'lucide-react';
+import { getBiometricErrorMessage } from '../../services/biometricAction';
 
 export type PunchInAuthMode = 'biometric' | 'password';
 export type PunchInAuthResult = 
@@ -61,7 +62,7 @@ export const PunchInAuthModal: React.FC<PunchInAuthModalProps> = ({
     try {
       await onBiometricAuth();
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Fingerprint verification failed.';
+      const errorMessage = getBiometricErrorMessage(err);
       setBiometricError(errorMessage);
       setError(errorMessage);
       // Automatically show password option after biometric failure
@@ -96,11 +97,11 @@ export const PunchInAuthModal: React.FC<PunchInAuthModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/80 backdrop-blur-sm sm:items-center"
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-slate-950/80 p-0 backdrop-blur-sm sm:items-center sm:p-4"
       onClick={(e) => e.target === e.currentTarget && !isAuthenticating && onClose()}
     >
       <div
-        className="relative w-full max-w-md rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl"
+        className="relative z-[101] max-h-[min(92dvh,760px)] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white shadow-2xl [color-scheme:light] sm:rounded-3xl"
         role="dialog"
         aria-modal="true"
         aria-labelledby="auth-modal-title"

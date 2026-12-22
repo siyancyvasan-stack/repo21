@@ -10,7 +10,7 @@ import type {
   PublicKeyCredentialCreationOptionsJSON,
   PublicKeyCredentialRequestOptionsJSON,
 } from '@simplewebauthn/browser';
-import { getBiometricErrorMessage, performBiometricAction, type BiometricActionProgress } from './biometricAction';
+import { getBiometricErrorMessage, isWebAuthnNotAllowedError, performBiometricAction, type BiometricActionProgress } from './biometricAction';
 import { biometricDiagnosticLog } from './biometricLog';
 
 interface AuthResponse {
@@ -95,9 +95,18 @@ export const verifyBiometricForAction = async (
         ceremony = 'registration';
         return registerPasskey((navigator.platform || 'Device') + ' · ' + new Date().toLocaleDateString());
       },
-      login: () => {
+      login: async () => {
         ceremony = 'authentication';
-        return loginWithPasskey();
+        try {
+          return await loginWithPasskey();
+        } catch (error) {
+          if (isWebAuthnNotAllowedError(error)) {
+            ceremony = 'registration';
+            await registerPasskey(`${navigator.platform || 'Device'} · ${new Date().toLocaleDateString()}`);
+            return loginWithPasskey();
+          }
+          throw error;
+        }
       },
     }, onProgress);
   } catch (error) {

@@ -7,6 +7,7 @@
 
 @layer base {
   :root {
+    color-scheme: light;
     --tf-font-size-caption: clamp(0.75rem, 0.72rem + 0.12vw, 0.8125rem);
     --tf-font-size-label: clamp(0.8125rem, 0.78rem + 0.14vw, 0.875rem);
     --tf-font-size-body: clamp(1rem, 0.97rem + 0.12vw, 1.0625rem);
@@ -55,6 +56,7 @@
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     overflow-x: hidden;
+    color-scheme: light;
   }
 
   h1, h2, h3, h4, h5, h6 {
