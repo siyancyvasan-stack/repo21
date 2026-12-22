@@ -92,11 +92,13 @@ trackingRouter.post('/heartbeat', authorize(Role.AGENT), async (req, res) => {
 });
 
 trackingRouter.get('/latest', authorize(Role.ADMIN, Role.MANAGER, Role.FACTORY_MANAGER), async (req, res) => {
-    const timeLimit = new Date(Date.now() - 8 * 3_600_000);
-    
     const [rows] = await db.query(
-        'SELECT * FROM LocationPing WHERE tenantId = ? AND recordedAt >= ? ORDER BY recordedAt ASC LIMIT 5000',
-        [req.auth.tenantId, timeLimit]
+        `SELECT lp.*
+         FROM LocationPing lp
+         JOIN Attendance a ON a.id = lp.attendanceId AND a.tenantId = lp.tenantId
+         WHERE lp.tenantId = ? AND a.checkOutAt IS NULL
+         ORDER BY lp.deviceRecordedAt ASC, lp.recordedAt ASC LIMIT 5000`,
+        [req.auth.tenantId]
     );
     
     const [profiles] = await db.query(
@@ -135,7 +137,7 @@ trackingRouter.get('/latest', authorize(Role.ADMIN, Role.MANAGER, Role.FACTORY_M
                 longitude: profile.longitude != null ? Number(profile.longitude) : latest?.longitude != null ? Number(latest.longitude) : undefined,
                 accuracy: latest?.accuracy,
                 heading: latest?.heading,
-                speedKmH: profile.lastSpeedKmH ?? latest?.speedKmH,
+                speedKmH: activeShiftAgents.has(agentId) ? (profile.lastSpeedKmH ?? latest?.speedKmH) : undefined,
                 altitude: latest?.altitude,
                 battery: profile.batteryLevel ?? latest?.battery,
                 status: profile.status === 'ACTIVE'
@@ -179,11 +181,14 @@ trackingRouter.get('/latest', authorize(Role.ADMIN, Role.MANAGER, Role.FACTORY_M
                 deviceTimestamp: latest?.deviceRecordedAt ? new Date(latest.deviceRecordedAt).toISOString() : (latest?.recordedAt ? new Date(latest.recordedAt).toISOString() : undefined),
                 serverReceivedAt: latest?.recordedAt ? new Date(latest.recordedAt).toISOString() : undefined,
                 lastUpdatedAt: latest?.deviceRecordedAt ? new Date(latest.deviceRecordedAt).toISOString() : (latest?.recordedAt ? new Date(latest.recordedAt).toISOString() : undefined),
-                travelledPath: history.map((point) => ({
+                // Only the currently open attendance session belongs on the
+                // live map. Completed sessions remain available in attendance
+                // reports/replay, never mixed into live tracking.
+                travelledPath: activeShiftAgents.has(agentId) ? history.map((point) => ({
                     lat: point.latitude,
                     lng: point.longitude,
                     timestamp: point.deviceRecordedAt ? new Date(point.deviceRecordedAt).toISOString() : new Date(point.recordedAt).toISOString(),
-                })),
+                })) : [],
             };
         }),
     });

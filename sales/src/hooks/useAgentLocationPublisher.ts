@@ -69,6 +69,7 @@ export const useAgentLocationPublisher = (
     let refreshingSocketToken = false;
     let uploadChain = Promise.resolve();
     let lastPermission: 'granted' | 'denied' | 'prompt' | 'unavailable' = 'prompt';
+    let batteryLevel: number | undefined;
     let heartbeatTimer: number | undefined;
     let keepAliveTimer: number | undefined;
 
@@ -80,6 +81,7 @@ export const useAgentLocationPublisher = (
           body: JSON.stringify({
             permission: lastPermission,
             servicesEnabled: lastPermission === 'granted',
+            battery: batteryLevel,
             appState: document.visibilityState === 'visible' ? 'active' : 'background',
           }),
         });
@@ -186,6 +188,7 @@ export const useAgentLocationPublisher = (
         speedKmH: coords.speed == null ? undefined : Math.max(0, Math.min(300, coords.speed * 3.6)),
         heading: coords.heading == null || !Number.isFinite(coords.heading) ? undefined : Math.max(0, Math.min(360, coords.heading)),
         altitude: coords.altitude == null ? undefined : Math.max(-500, Math.min(10_000, coords.altitude)),
+        battery: batteryLevel,
         capturedAt, deviceTimestamp: capturedAt,
       };
       uploadChain = uploadChain.then(() => uploadPoint(point)).then(() => {
@@ -272,7 +275,9 @@ export const useAgentLocationPublisher = (
       setState('tracking-stopped');
     };
 
-    if (!enabled || !agentId) {
+    // The browser may remain open while an agent is off shift, but GPS
+    // collection and tracking sockets must only run during an active session.
+    if (!enabled || !agentId || !isCheckedIn) {
       stop();
       return;
     }
@@ -283,6 +288,22 @@ export const useAgentLocationPublisher = (
     window.addEventListener('focus', recoverConnection);
     window.addEventListener('pageshow', recoverConnection);
     document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    const batteryNavigator = navigator as Navigator & {
+      getBattery?: () => Promise<{ level: number; addEventListener: (type: string, listener: () => void) => void; removeEventListener: (type: string, listener: () => void) => void }>;
+    let battery: Awaited<ReturnType<NonNullable<typeof batteryNavigator.getBattery>>> | undefined;
+    const updateBattery = () => {
+      if (battery) batteryLevel = Math.round(battery.level * 100);
+    };
+    if (batteryNavigator.getBattery) {
+      void batteryNavigator.getBattery().then((result) => {
+        if (disposed) return;
+        battery = result;
+        updateBattery();
+        battery.addEventListener('levelchange', updateBattery);
+        void sendHeartbeat();
+      }).catch(() => undefined);
+    }
 
     // Initial heartbeats
     void sendHeartbeat();
@@ -361,6 +382,7 @@ export const useAgentLocationPublisher = (
       window.removeEventListener('focus', recoverConnection);
       window.removeEventListener('pageshow', recoverConnection);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      battery?.removeEventListener('levelchange', updateBattery);
       stop();
     };
   }, [agentId, configuredSocketUrl, enabled, isCheckedIn, socketUrl]);

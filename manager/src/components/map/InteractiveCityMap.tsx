@@ -371,7 +371,7 @@ export const InteractiveCityMap: React.FC<InteractiveCityMapProps> = ({
 
       const routeIds = new Set<string>();
       filteredAgents.filter(isValidPosition).forEach((agent) => {
-        const path = (agent.travelledPath?.length ? agent.travelledPath : agent.routeCoordinates)
+        const path = (agent.travelledPath ?? [])
           .filter((point) => Number.isFinite(point.lat) && Number.isFinite(point.lng));
         if (path.length < 2) return;
         routeIds.add(agent.id);
@@ -433,7 +433,7 @@ export const InteractiveCityMap: React.FC<InteractiveCityMapProps> = ({
     if ((map.getZoom() ?? 0) < 15) map.setZoom(15);
     const plannedStops = selectedAgent.routeCoordinates
       .filter((point) => Number.isFinite(point.lat) && Number.isFinite(point.lng));
-    const travelledPath = (selectedAgent.travelledPath?.length ? selectedAgent.travelledPath : selectedAgent.routeCoordinates)
+    const travelledPath = (selectedAgent.travelledPath ?? [])
       .filter((point) => Number.isFinite(point.lat) && Number.isFinite(point.lng));
     if (travelledPath.length > 1) {
       travelledPolylineRef.current = new google.maps.Polyline({

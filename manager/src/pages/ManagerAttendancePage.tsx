@@ -37,7 +37,10 @@ export const ManagerAttendancePage: React.FC = () => {
       if (!disposed) setAttendance(records);
     }).catch(() => undefined);
     void refresh();
-    const timer = window.setInterval(refresh, 15_000);
+    // Keep the attendance screen live even if a mobile network drops the
+    // Socket.IO event during punch-in. The event handler below still updates
+    // immediately; this is only a short safety reconciliation.
+    const timer = window.setInterval(refresh, 2_000);
     window.addEventListener("reproutes:attendance-changed", refresh);
     const configuredUrl = import.meta.env.VITE_TRACKING_SOCKET_URL?.trim();
     const socketUrl = configuredUrl && configuredUrl !== "same-origin"

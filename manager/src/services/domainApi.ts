@@ -255,7 +255,13 @@ export const createShop = async (input: {
 
 export const uploadProductImage = async (productId: string, file: File) => {
   const body = new FormData(); body.append('image', file);
-  return toProduct(await apiRequest<any>(`/api/v1/products/${productId}/image`, { method: 'POST', body }));
+  const product = toProduct(await apiRequest<any>(`/api/v1/products/${productId}/image`, { method: 'POST', body }));
+  // The storage URL can be reused by the browser/CDN after replacement. A
+  // version query makes the newly uploaded image appear immediately without a
+  // full page refresh.
+  return product.image
+    ? { ...product, image: `${product.image}${product.image.includes('?') ? '&' : '?'}v=${Date.now()}` }
+    : product;
 };
 
 export const deleteProductImage = (productId: string) => apiRequest<void>(`/api/v1/products/${productId}/image`, { method: 'DELETE' });

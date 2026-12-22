@@ -223,14 +223,33 @@ export const ManagerOrdersPage: React.FC = () => {
     let socket: ReturnType<typeof io> | undefined;
     void ensureAccessToken()
       .then(() => {
-        socket = io(undefined, {
+        const configuredUrl = import.meta.env.VITE_TRACKING_SOCKET_URL?.trim();
+        const socketUrl = configuredUrl && configuredUrl !== "same-origin"
+          ? configuredUrl
+          : ((import.meta.env.VITE_API_URL as string | undefined)?.trim() || undefined);
+        socket = io(socketUrl, {
           transports: ["websocket", "polling"],
           withCredentials: true,
           auth: (callback) =>
             callback({ token: getAccessToken() ?? undefined }),
         });
         socket.on("factory:new-order", () => void refresh());
-        socket.on("factory:order-updated", () => void refresh());
+        socket.on("factory:order-updated", (updated: any) => {
+          if (!updated?.id) return void refresh();
+          const statusMap: Record<string, OrderStatus> = {
+            PENDING: "Pending",
+            APPROVED: "Approved",
+            IN_PRODUCTION: "In Production",
+            DELIVERED: "Delivered",
+          };
+          const nextStatus = statusMap[updated.status] ?? updated.status;
+          setOrders((current) => current.map((order) =>
+            order.id === updated.id ? { ...order, status: nextStatus } : order,
+          ));
+          setSelectedOrder((current) => current?.id === updated.id
+            ? { ...current, status: nextStatus }
+            : current);
+        });
       })
       .catch(() => undefined);
     return () => socket?.disconnect();

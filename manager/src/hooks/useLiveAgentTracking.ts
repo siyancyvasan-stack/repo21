@@ -291,6 +291,7 @@ const mergeTelemetry = (
   current.map((agent) => {
               const telemetry = messages.find((item) => (item.agentId ?? item.id) === agent.id);
               if (!telemetry) return agent;
+              const activeSession = telemetry.shiftActive !== false && agent.shiftActive !== false;
 
               const lat = toFiniteCoordinate(telemetry.latitude ?? telemetry.lat) ?? Number.NaN;
               const lng = toFiniteCoordinate(telemetry.longitude ?? telemetry.lng) ?? Number.NaN;
@@ -318,10 +319,10 @@ const mergeTelemetry = (
               const displayDelayMs = timestamp
                 ? Math.max(0, new Date(managerDisplayedAt).getTime() - new Date(timestamp).getTime())
                 : undefined;
-              const nextPoint: RoutePoint | undefined = hasCoordinates && incomingTimestamp
+              const nextPoint: RoutePoint | undefined = activeSession && hasCoordinates && incomingTimestamp
                 ? { lat, lng, timestamp }
                 : undefined;
-              const existingPath = telemetry.travelledPath ?? agent.travelledPath ?? [];
+              const existingPath = activeSession ? (telemetry.travelledPath ?? agent.travelledPath ?? []) : [];
               const travelledPathUnsorted =
                 nextPoint &&
                 !existingPath.some((point) => point.timestamp === nextPoint.timestamp)
@@ -341,7 +342,7 @@ const mergeTelemetry = (
                   ? { gpsAccuracyMeters: telemetry.gpsAccuracyMeters ?? telemetry.accuracy }
                   : {}),
                 ...(telemetry.speed !== undefined || telemetry.speedKmH !== undefined
-                  ? { speedKmH: telemetry.speedKmH ?? telemetry.speed }
+                  ? { speedKmH: activeSession ? telemetry.speedKmH ?? telemetry.speed : undefined }
                   : {}),
                 ...(telemetry.battery !== undefined || telemetry.batteryLevel !== undefined
                   ? { batteryLevel: telemetry.batteryLevel ?? telemetry.battery }

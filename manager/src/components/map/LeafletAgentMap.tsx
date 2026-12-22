@@ -253,7 +253,7 @@ export const LeafletAgentMap = ({ agents, selectedAgentId, onSelectAgent, follow
     // movement without confusing it for a live fix.
     const routeIds = new Set<string>();
     positionedAgents.forEach((agent) => {
-      const points = (agent.travelledPath?.length ? agent.travelledPath : agent.routeCoordinates)
+      const points = (agent.travelledPath ?? [])
         .filter((point) => isValidPoint(point))
         .map((point) => [point.lat, point.lng] as L.LatLngExpression);
       if (points.length < 2) return;

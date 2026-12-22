@@ -525,6 +525,7 @@ export const ManagerProductsPage: React.FC = () => {
           </div>
           <ImageUploadField
             file={productImage}
+            currentUrl={editingProduct?.image}
             onChange={setProductImage}
             disabled={saving}
           />

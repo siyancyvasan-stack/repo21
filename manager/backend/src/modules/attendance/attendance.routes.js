@@ -331,8 +331,12 @@ attendanceRouter.post(['/check-in', '/punch-in'], authorize(Role.AGENT), async (
     const [finalRecords] = await db.query('SELECT * FROM Attendance WHERE id = ?', [record.id]);
     const finalRecord = finalRecords[0];
     
-    await recordAgentActivity({ tenantId: req.auth.tenantId, agentId: req.auth.sub, eventType: 'PUNCH_IN', occurredAt: finalRecord.checkInAt, latitude: input.latitude ?? null, longitude: input.longitude ?? null, entityType: 'Attendance', entityId: finalRecord.id, sourceKey: `attendance:${finalRecord.id}:in`, metadata: { title: 'Punch In' } });
-    
+    // Notify managers immediately after the attendance transaction commits.
+    // Activity timeline persistence is secondary and must not delay or block
+    // the live attendance update.
+    req.app.get('io')?.to(`tenant:${req.auth.tenantId}`).emit('attendance:updated', { attendanceId: finalRecord.id, agentId: req.auth.sub, action: 'check-in', updatedAt: now.toISOString() });
+    void recordAgentActivity({ tenantId: req.auth.tenantId, agentId: req.auth.sub, eventType: 'PUNCH_IN', occurredAt: finalRecord.checkInAt, latitude: input.latitude ?? null, longitude: input.longitude ?? null, entityType: 'Attendance', entityId: finalRecord.id, sourceKey: `attendance:${finalRecord.id}:in`, metadata: { title: 'Punch In' } }).catch((error) => logger.warn({ err: error, attendanceId: finalRecord.id }, 'Punch-in activity timeline write failed'));
+
     req.app.get('io')?.to(`tenant:${req.auth.tenantId}`).emit('tracking:agent-location', {
         agentId: req.auth.sub,
         latitude: input.latitude,
@@ -350,7 +354,6 @@ attendanceRouter.post(['/check-in', '/punch-in'], authorize(Role.AGENT), async (
         lastUpdatedAt: now.toISOString(),
     });
     
-    req.app.get('io')?.to(`tenant:${req.auth.tenantId}`).emit('attendance:updated', { attendanceId: finalRecord.id, agentId: req.auth.sub, action: 'check-in', updatedAt: now.toISOString() });
     logger.info({ event: 'check-in', agentId: req.auth.sub, attendanceId: finalRecord.id }, 'Agent checked in and GPS tracking may start');
     res.status(201).json(finalRecord);
 });
